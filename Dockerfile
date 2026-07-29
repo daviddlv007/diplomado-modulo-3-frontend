@@ -64,6 +64,9 @@ RUN set -eux; \
 
 # Puerto no privilegiado (>1024): un proceso non-root NO puede abrir el 80.
 EXPOSE 8080
+# Puerto INTERNO de métricas (stub_status) para el exporter de Prometheus.
+# Documental: el deploy NO lo publica al host; solo es visible en la red 'web'.
+EXPOSE 8081
 
 # A partir de aquí el contenedor corre SIN privilegios de root.
 USER nginx
