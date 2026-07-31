@@ -6,10 +6,7 @@
 name: Frontend CI/CD (AWS ECR + EC2)
 
 on:
-  pull_request:
-    branches: [main, develop]
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
