@@ -69,7 +69,6 @@ jobs:
   build-scan-push:
     name: Build → Scan (Trivy) → Push a ECR
     needs: ci
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
       image_tag: ${{ steps.meta.outputs.tag }}
@@ -149,7 +148,6 @@ jobs:
   deploy:
     name: Deploy en EC2 (pull desde ECR + run endurecido)
     needs: build-scan-push
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - name: Deploy por SSH
