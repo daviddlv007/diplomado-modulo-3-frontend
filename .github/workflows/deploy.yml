@@ -84,6 +84,7 @@ jobs:
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Login a Amazon ECR
@@ -169,28 +170,42 @@ jobs:
           script: |
             set -euo pipefail
 
+            if [ -z "${IMAGE_TAG}" ]; then echo "ERROR: IMAGE_TAG vacío"; exit 1; fi
+
+            # --- Bootstrap: instala Docker solo si no existe ---
+            if ! command -v docker &> /dev/null; then
+              echo "Docker no encontrado. Instalando..."
+              sudo dnf update -y
+              sudo dnf install -y docker
+              sudo systemctl enable --now docker
+              sudo mkdir -p /usr/local/lib/docker/cli-plugins
+              sudo curl -fsSL https://github.com/docker/compose/releases/download/v2.29.7/docker-compose-linux-x86_64 \
+                -o /usr/local/lib/docker/cli-plugins/docker-compose
+              sudo chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
+              echo "Docker instalado correctamente."
+            fi
+
             ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
             ECR_REGISTRY="${ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
             IMAGE="${ECR_REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}"
 
-            if [ -z "${IMAGE_TAG}" ]; then echo "ERROR: IMAGE_TAG vacío"; exit 1; fi
             echo "Desplegando ${IMAGE}"
 
             # Login a ECR usando el ROL IAM de la instancia (sin claves en el host).
             aws ecr get-login-password --region "$AWS_REGION" \
-              | docker login --username AWS --password-stdin "$ECR_REGISTRY"
+              | sudo docker login --username AWS --password-stdin "$ECR_REGISTRY"
 
             # Red compartida frontend <-> backend (idempotente).
-            docker network create web 2>/dev/null || true
+            sudo docker network create web 2>/dev/null || true
 
-            docker pull "$IMAGE"
+            sudo docker pull "$IMAGE"
 
-            docker stop  "$CONTAINER_NAME" 2>/dev/null || true
-            docker rm    "$CONTAINER_NAME" 2>/dev/null || true
+            sudo docker stop  "$CONTAINER_NAME" 2>/dev/null || true
+            sudo docker rm    "$CONTAINER_NAME" 2>/dev/null || true
 
             # Run endurecido: non-root (en la imagen) + read-only + sin capabilities
             # + sin escalada de privilegios + límites de recursos + tmpfs escribibles.
-            docker run -d \
+            sudo docker run -d \
               --name "$CONTAINER_NAME" \
               --restart unless-stopped \
               --network web \
@@ -203,4 +218,4 @@ jobs:
               --memory 128m --cpus 0.5 \
               "$IMAGE"
 
-            docker image prune -f
+            sudo docker image prune -f
